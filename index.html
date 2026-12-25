@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#000000">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<title>Musikquiz</title>
+<style>
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;background:#000;color:#cfcad8;font-family:system-ui,Roboto,sans-serif}
+  main{min-height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:28px;padding:24px;text-align:center}
+  button{font:inherit;font-weight:600;font-size:20px;color:#fff;background:#1b1530;border:2px solid #4a4070;border-radius:16px;padding:16px 28px;min-height:56px}
+  button:focus-visible{outline:3px solid #ffe066;outline-offset:3px}
+  #start{width:190px;height:190px;border-radius:50%;font-size:28px}
+  #zahl{font-size:120px;font-weight:700;line-height:1;color:#fff}
+  p{margin:0;font-size:18px;line-height:1.45;max-width:30ch}
+  #player{width:min(100%,640px);aspect-ratio:16/9;min-height:200px}
+  #player iframe{width:100%;height:100%;border:0;display:block}
+  [hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+  <section id="wahl" hidden><p style="margin-bottom:20px">Testseite: Karte wählen</p><div id="liste" style="display:grid;gap:14px"></div></section>
+  <button id="start" type="button" hidden>Start</button>
+  <div id="count" hidden><p id="hinweis">Handy umdrehen</p><div id="zahl" aria-live="assertive"></div></div>
+  <div id="player" hidden></div>
+  <p id="info" role="status" hidden></p>
+  <button id="stop" type="button" hidden>Stopp</button>
+</main>
+<script>
+// Neutraler Kartencode -> YouTube-Video. Keine Titel oder Namen eintragen, die Datei ist oeffentlich.
+const SONGS = {
+  k7x2: "wCQfkEkePx8",
+  m4p9: "djV11Xbc914",
+  t3w6: "tIFFfP87Ooc"
+};
+const SEKUNDEN = 4;
+
+const $ = id => document.getElementById(id);
+const teile = ["wahl", "start", "count", "player", "info", "stop"];
+const zeige = (...an) => teile.forEach(t => $(t).hidden = !an.includes(t));
+let yt = null, timer = null, wache = null, apiBereit = false;
+
+// Player-Bibliothek vorab laden, es wird noch kein Video angezeigt oder geladen
+window.onYouTubeIframeAPIReady = () => { apiBereit = true; };
+const s = document.createElement("script");
+s.src = "https://www.youtube.com/iframe_api";
+document.head.append(s);
+
+const code = () => location.hash.slice(1).toLowerCase();
+
+function reset() {
+  clearInterval(timer); clearTimeout(wache);
+  if (yt) { try { yt.destroy(); } catch (e) {} yt = null; }
+  $("player").innerHTML = "";
+  $("info").textContent = "";
+  if (!code()) return zeige("wahl");
+  if (!Object.hasOwn(SONGS, code())) { $("info").textContent = "Diese Karte kenne ich nicht."; return zeige("info"); }
+  zeige("start");
+}
+
+function melde(text) { $("info").textContent = text; zeige("player", "info", "stop"); }
+
+function countdown() {
+  let n = SEKUNDEN;
+  $("zahl").textContent = n;
+  zeige("count");
+  timer = setInterval(() => {
+    n--;
+    if (n > 0) { $("zahl").textContent = n; return; }
+    clearInterval(timer);
+    if (navigator.vibrate) navigator.vibrate(80);
+    spiele();
+  }, 1000);
+}
+
+function spiele() {
+  zeige("player", "stop");
+  if (!apiBereit) { melde("Keine Verbindung zu YouTube. Bitte Internet prüfen und nochmal versuchen."); return; }
+  const ziel = document.createElement("div");
+  $("player").append(ziel);
+  // Player ist sichtbar und unverdeckt, so verlangen es die YouTube-Regeln
+  yt = new YT.Player(ziel, {
+    host: "https://www.youtube-nocookie.com",
+    videoId: SONGS[code()],
+    playerVars: { autoplay: 1, playsinline: 1, rel: 0, origin: location.origin },
+    events: {
+      onReady: e => {
+        e.target.playVideo();
+        wache = setTimeout(() => { if (yt && yt.getPlayerState && ![1, 3].includes(yt.getPlayerState())) melde("Bitte im Player auf Play tippen."); }, 3000);
+      },
+      onStateChange: e => { if (e.data === 1) { $("info").hidden = true; } if (e.data === 0) reset(); },
+      onError: e => melde("Das Video lässt sich nicht abspielen (Fehler " + e.data + ").")
+    }
+  });
+}
+
+Object.keys(SONGS).forEach((k, i) => {
+  const b = document.createElement("button");
+  b.type = "button"; b.textContent = "Testkarte " + (i + 1);
+  b.onclick = () => { location.hash = k; };
+  $("liste").append(b);
+});
+$("start").onclick = countdown;
+$("stop").onclick = reset;
+addEventListener("hashchange", reset);
+reset();
+</script>
+</body>
+</html>
